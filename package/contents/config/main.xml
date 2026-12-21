@@ -173,6 +173,11 @@
         <entry name="widgetFillColors" type="String">
             <default></default>
         </entry>
+        <!-- Keep the status text (and the widget frame, if enabled) visible
+             even when nobody is live, instead of only on hover. -->
+        <entry name="alwaysShow" type="Bool">
+            <default>false</default>
+        </entry>
 
         <!-- Per-streamer chip frame -->
         <entry name="chipFrameEnabled" type="Bool">

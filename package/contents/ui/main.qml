@@ -93,6 +93,8 @@ PlasmoidItem {
     readonly property real   widgetFillOpacity:  Plasmoid.configuration.widgetFillOpacity
     readonly property int    widgetFillMode:     Plasmoid.configuration.widgetFillMode
     readonly property string widgetFillColors:   Plasmoid.configuration.widgetFillColors
+    // Keep the widget (status text + frame, if enabled) visible when nobody is live.
+    readonly property bool   alwaysShow:         Plasmoid.configuration.alwaysShow
 
     readonly property bool   chipFrameEnabled:   Plasmoid.configuration.chipFrameEnabled
     readonly property int    chipBorderWidth:    Plasmoid.configuration.chipBorderWidth
@@ -1083,7 +1085,8 @@ PlasmoidItem {
     // ------------------------------------------------------------------
     // Full representation — frameless & transparent.
     //   • connected + live    → just the clickable streamer names (Twitch + Kick)
-    //   • connected + none    → nothing (a faint hint appears on hover)
+    //   • connected + none    → nothing (a faint hint appears on hover), or the
+    //                           hint + frame permanently when "always show" is on
     //   • nothing connected   → the link/setup UI
     //   • Twitch linking      → the device-code approve UI
     //   • hovering            → small refresh/configure controls appear
@@ -1102,8 +1105,11 @@ PlasmoidItem {
             id: widgetBg
             z: -1
             visible: root.widgetFrameEnabled
-            anchors.fill: contentCol
-            anchors.margins: -root.framePadding
+            // Normally the frame hugs the content. With "always show" it is a
+            // permanent box, so it fills the widget at whatever size it was
+            // given instead of resizing as streamers come and go.
+            anchors.fill: root.alwaysShow ? parent : contentCol
+            anchors.margins: root.alwaysShow ? 0 : -root.framePadding
             radius: root.widgetCornerStyle === 1 ? root.widgetCornerRadius : 0
             border.width: Math.max(0, root.widgetBorderWidth)
             border.color: root.widgetBorderColor
@@ -1292,10 +1298,13 @@ PlasmoidItem {
                 }
             }
 
-            // ---- connected + nothing live: faint hint, only while hovered ----
+            // ---- connected + nothing live: faint hint, only while hovered
+            //      (or permanently when "always show" is on) ----
             PC3.Label {
                 Layout.fillWidth: true
-                visible: root.anyLinked && root.liveStreams.length === 0 && rep.controlsShown
+                visible: root.anyLinked && root.liveStreams.length === 0
+                         && root.statusText.length > 0
+                         && (root.alwaysShow || rep.controlsShown)
                 text: root.statusText
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap

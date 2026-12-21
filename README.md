@@ -158,6 +158,11 @@ Right-click the widget → **Configure Who's Live…**:
     - *Random* — a colour per streamer, re-rolled whenever a channel newly comes
       online; drawn from your colour list, or a random hue if the list is empty
   - **Fill colours** — add/remove swatches for the list above
+- **Always show the widget** (under the widget border controls) — keep the
+  "Nobody's live right now" text, and the widget border / background if
+  enabled, visible all the time instead of only on hover. The border /
+  background then fills the widget at the size you gave it rather than hugging
+  the text. Off by default.
 - **Account** — link or unlink Twitch.
 - **Kick** — register and connect (or disconnect) your own Kick app, with the
   step-by-step instructions described in [First run](#kick-connect-your-own-app).
@@ -186,7 +191,8 @@ sit exactly where you want regardless.
 - **Kick channels don't appear** — confirm the Kick section shows *Connected*,
   and that you used the name from the channel URL (`kick.com/<name>`).
 - **Can't find the widget when nobody's live** — it's transparent by design.
-  Hover where you placed it (controls appear) or right-click that spot.
+  Hover where you placed it (controls appear) or right-click that spot, or
+  turn on **Always show the widget** in settings.
 
 ---
 

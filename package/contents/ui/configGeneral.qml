@@ -34,6 +34,7 @@ KCM.SimpleKCM {
     property alias cfg_widgetFillOpacity: widgetFrame.fillOpacity
     property alias cfg_widgetFillMode: widgetFrame.fillMode
     property alias cfg_widgetFillColors: widgetFrame.fillColors
+    property alias cfg_alwaysShow: widgetFrame.alwaysShow
 
     // Border / background — per-streamer chip frame
     property alias cfg_chipFrameEnabled: chipFrame.frameEnabled
@@ -254,6 +255,7 @@ KCM.SimpleKCM {
             id: widgetFrame
             Layout.fillWidth: true
             title: i18n("Widget border / background")
+            alwaysShowOption: true
         }
 
         // Border / background around each live-streamer entry.

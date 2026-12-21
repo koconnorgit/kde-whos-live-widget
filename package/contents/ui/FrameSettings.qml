@@ -24,6 +24,11 @@ Kirigami.FormLayout {
     property int    fillMode: 0      // 0 = single, 1 = gradient, 2 = random
     property string fillColors: ""   // comma/space separated hex list
 
+    // Widget-level only: offer the "always show" toggle below the frame
+    // controls. It works with or without the frame, so it's never greyed out.
+    property bool alwaysShowOption: false
+    property bool alwaysShow: false
+
     function parseColors(s) {
         return (s || "").split(/[\s,]+/)
             .map(function (x) { return x.trim(); })
@@ -188,5 +193,13 @@ Kirigami.FormLayout {
         opacity: 0.7
         font: Kirigami.Theme.smallFont
         text: i18n("Single uses the first color; Gradient blends all of them; Random picks one per streamer (a random hue is used when no colors are set).")
+    }
+
+    QQC2.CheckBox {
+        visible: fs.alwaysShowOption
+        Kirigami.FormData.label: i18n("When nobody's live:")
+        text: i18n("Always show the widget")
+        checked: fs.alwaysShow
+        onToggled: fs.alwaysShow = checked
     }
 }
