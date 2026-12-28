@@ -51,6 +51,13 @@ PlasmoidItem {
     // widget on its pre-sleep snapshot.
     readonly property int busyStaleMs: 2 * 15000 // 2× the per-request xhr.timeout
     property double twitchPollStart: 0
+    property int twitchPollSeq: 0           // identifies the current Twitch poll
+    // Twitch token refresh in flight (see ensureToken). Tracked apart from the
+    // poll guard because a refresh must outlive a poll the watchdog gives up on.
+    property bool refreshInFlight: false
+    property double refreshStart: 0
+    property var twitchRefreshXhr: null
+    readonly property int refreshStaleMs: busyStaleMs
     property double kickPollStart: 0
 
     // Twitch OAuth / device-flow state
@@ -504,18 +511,53 @@ PlasmoidItem {
             return;
         }
 
+        // Only one refresh may be outstanding: the refresh token is one-time-use,
+        // so a second request carrying the same token would be rejected. While one
+        // is in flight we fail this poll (the caller fast-retries) and let the
+        // outstanding refresh land. A refresh older than refreshStaleMs can no
+        // longer call back (suspended mid-flight, or a silently hung XHR), so it
+        // is dropped and replaced.
+        if (root.refreshInFlight) {
+            if (now - root.refreshStart < root.refreshStaleMs) {
+                onErr();
+                return;
+            }
+            root.abortInflight(root.twitchRefreshXhr);
+            root.twitchRefreshXhr = null;
+            root.refreshInFlight = false;
+        }
+        root.refreshInFlight = true;
+        root.refreshStart = now;
+
         // Refresh uses curl too when enabled: after a long sleep the Twitch token
         // has usually expired (it lasts only a few hours), so this very request is
         // the one that would otherwise hang on the dead post-resume socket. It
         // carries no client secret (public client), only the refresh token.
-        root.twitchXhr = httpSend(root.curlEnabled, "POST",
+        //
+        // The handle is deliberately NOT stored in twitchXhr: the watchdog must
+        // never abort a refresh. If the request reached Twitch the token has
+        // already been rotated server-side, and discarding the reply would leave
+        // us holding a spent refresh token → invalid on the next refresh → a
+        // spurious unlink. So the reply is always processed, even when the poll
+        // that asked for it has since been given up on (the caller ignores a late
+        // cb/onErr; the tokens are saved here regardless).
+        root.twitchRefreshXhr = httpSend(root.curlEnabled, "POST",
             "https://id.twitch.tv/oauth2/token",
             { "Content-Type": "application/x-www-form-urlencoded" },
             "grant_type=refresh_token"
                 + "&refresh_token=" + encodeURIComponent(rt)
                 + "&client_id=" + encodeURIComponent(clientId),
             function (status, text) {
-                root.twitchXhr = null;
+                root.twitchRefreshXhr = null;
+                root.refreshInFlight = false;
+                // The saved token changed while this request was out: the user
+                // unlinked or re-linked, or another refresh already rotated it.
+                // This reply is about a token we no longer hold, so it must not
+                // touch the saved ones — neither overwrite nor wipe them.
+                if (Plasmoid.configuration.refreshToken !== rt) {
+                    onErr();
+                    return;
+                }
                 if (status === 200) {
                     var r;
                     try { r = JSON.parse(text); } catch (e) {
@@ -528,12 +570,15 @@ PlasmoidItem {
                     Plasmoid.configuration.tokenExpiry = Date.now() + (r.expires_in * 1000);
                     root.authState = "linked";
                     cb(r.access_token);
-                } else if (status === 0) {
-                    // Transient (network down / hung / curl error) — not a revoked token.
+                } else if (status !== 400 && status !== 401) {
+                    // Transient: network down / hung / curl error (0), or the auth
+                    // server itself misbehaving (5xx, 429, …). None of these say
+                    // anything about the refresh token, so keep it and retry.
                     root.statusText = i18n("Network error — will retry");
                     onErr();
                 } else {
-                    // refresh token revoked or 30-day-expired → require re-link
+                    // Twitch explicitly rejected the token (400/401): revoked or
+                    // 30-day-expired → require re-link
                     clearTokens();
                     root.authState = "unlinked";
                     root.statusText = i18n("Session expired — please re-link");
@@ -555,8 +600,14 @@ PlasmoidItem {
         }
         root.twitchBusy = true;
         root.twitchPollStart = Date.now();
+        // A token refresh is never aborted, so its callback can arrive after the
+        // watchdog/resume logic has given up on this poll (and possibly started
+        // another). Such a late callback must not touch the newer poll's state.
+        var pollSeq = ++root.twitchPollSeq;
+        function stale() { return !root.twitchBusy || root.twitchPollSeq !== pollSeq; }
 
         ensureToken(function (token) { // onErr below releases busy if no token
+            if (stale()) return;
             // Helix /streams accepts up to 100 user_login params; only live channels are returned.
             var qs = chans.slice(0, 100).map(function (c) {
                 return "user_login=" + encodeURIComponent(c);
@@ -605,6 +656,7 @@ PlasmoidItem {
                 });
         }, function () { // ensureToken failed (e.g. refresh request died on a
             // not-yet-up network at resume) → unstick polling and fast-retry.
+            if (stale()) return;
             root.twitchBusy = false;
             root.twitchFailed = true;
             root.scheduleRetry();
@@ -827,15 +879,16 @@ PlasmoidItem {
     readonly property int retryBaseMs: 2000
     readonly property int retryMaxMs: 10000 // cap the gap so recovery after the
                                             // network returns is ≤ this, not 30s
-    // The single in-flight request handle per provider (refresh token *or*
-    // streams call; only one is ever live at a time per provider). Tracked so the
-    // watchdog can abort a hung request instead of abandoning it: an abandoned
-    // request would (a) pile up into a "herd" that all completes at once on
-    // reconnect, and (b) for the token refresh, let several one-time-use refresh
-    // tokens be spent together → all but one get invalid_grant → a spurious
-    // unlink. Aborting a request that never reached the server avoids both. Each
-    // handle is whatever httpSend() returned (XHR- or curl-backed) and exposes a
-    // single abort() that silences/cancels it.
+    // The single in-flight streams/Kick request handle per provider. Tracked so
+    // the watchdog can abort a hung request instead of abandoning it: abandoned
+    // requests would pile up into a "herd" that all completes at once on
+    // reconnect. The Twitch token refresh is the exception — it has its own
+    // handle and guard (twitchRefreshXhr / refreshInFlight) and is never aborted
+    // by the watchdog, because its reply carries the rotated one-time-use
+    // refresh token and must not be thrown away; the guard is what stops a
+    // second refresh from spending the same token. Each handle is whatever
+    // httpSend() returned (XHR- or curl-backed) and exposes a single abort()
+    // that silences/cancels it.
     property var twitchXhr: null
     property var kickXhr: null
     function abortInflight(x) {
