@@ -20,6 +20,35 @@ if [ ! -f "$PKG_DIR/metadata.json" ]; then
     exit 1
 fi
 
+# The widget shows its own version (codeVersion in main.qml) in its settings.
+# When this checkout isn't exactly the tagged release that number names —
+# commits past the tag and/or uncommitted changes — install a copy stamped from
+# git instead, e.g. "1.5.1+3.gabc1234.dirty", so unreleased code never runs
+# under a release's number. A clean checkout of the tag (or a tarball with no
+# git) installs as-is.
+SRC_DIR="$(dirname "$PKG_DIR")"
+QML_REL="contents/ui/main.qml"
+CODE_VERSION=$(sed -n 's/.*readonly property string codeVersion:[[:space:]]*"\([^"]*\)".*/\1/p' "$PKG_DIR/$QML_REL")
+DESC=$(git -C "$SRC_DIR" describe --tags --dirty --match 'v*' 2>/dev/null || true)
+if [ -n "$DESC" ] && [ "$DESC" != "v$CODE_VERSION" ]; then
+    STAMP=$(printf '%s' "$DESC" | sed \
+        -e 's/^v//' \
+        -e 's/-\([0-9][0-9]*\)-g\([0-9a-f]*\)/+\1.g\2/' \
+        -e 's/+\(.*\)-dirty$/+\1.dirty/' \
+        -e 's/-dirty$/+dirty/')
+    STAGE=$(mktemp -d)
+    trap 'rm -rf "$STAGE"' EXIT
+    cp -R "$PKG_DIR" "$STAGE/package"
+    sed 's/\(readonly property string codeVersion:[[:space:]]*"\)[^"]*"/\1'"$STAMP"'"/' \
+        "$PKG_DIR/$QML_REL" > "$STAGE/package/$QML_REL"
+    if ! grep -q "codeVersion:[[:space:]]*\"$STAMP\"" "$STAGE/package/$QML_REL"; then
+        echo "Error: could not stamp the version into $QML_REL" >&2
+        exit 1
+    fi
+    PKG_DIR="$STAGE/package"
+    echo "Unreleased code — installing as version $STAMP"
+fi
+
 if kpackagetool6 --type Plasma/Applet --show "$PLUGIN_ID" >/dev/null 2>&1; then
     echo "Upgrading $PLUGIN_ID …"
     kpackagetool6 --type Plasma/Applet --upgrade "$PKG_DIR"

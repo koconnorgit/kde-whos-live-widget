@@ -11,6 +11,17 @@ PlasmoidItem {
     id: root
 
     // ------------------------------------------------------------------
+    // The version of THIS code. Lives here (not read from metadata.json) so the
+    // copy of main.qml that Plasma actually has loaded carries its own number:
+    // an update that hasn't been restarted into, or files installed under a
+    // stale metadata label, can't make the settings window misreport it.
+    // Keep the line in exactly this form — build.sh checks it against
+    // metadata.json, and install.sh rewrites it to a git-derived stamp for
+    // installs of unreleased code (e.g. "1.5.1+3.gabc1234.dirty").
+    // ------------------------------------------------------------------
+    readonly property string codeVersion: "1.5.2"
+
+    // ------------------------------------------------------------------
     // Publisher config: the PUBLIC-client Client ID shipped with the widget,
     // so end users never enter one. There is no Client ID field in settings;
     // the Plasmoid.configuration.clientId fallback below only applies if a
@@ -215,6 +226,8 @@ PlasmoidItem {
     Component.onCompleted: {
         Plasmoid.configuration.linked = (authState === "linked");
         Plasmoid.configuration.kickLinked = (kickState === "linked");
+        // Display-only mirror for the settings page's version line.
+        Plasmoid.configuration.runningVersion = root.codeVersion;
         if (Plasmoid.configuration.useCurlResume) root.probeCurl();
     }
 

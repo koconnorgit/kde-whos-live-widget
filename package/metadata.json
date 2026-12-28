@@ -12,7 +12,7 @@
         "Id": "io.github.koconnorgit.whoslive",
         "License": "MIT",
         "Name": "Who's Live",
-        "Version": "1.5.1"
+        "Version": "1.5.2"
     },
     "KPackageStructure": "Plasma/Applet",
     "X-Plasma-API-Minimum-Version": "6.0"

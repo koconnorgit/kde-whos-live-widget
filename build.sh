@@ -20,6 +20,16 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
+# The widget reports its own version from a constant in main.qml (so the
+# settings window shows what is actually running). Refuse to build if that
+# constant and metadata.json disagree — a release must not ship mislabelled.
+CODE_VERSION=$(sed -n 's/.*readonly property string codeVersion:[[:space:]]*"\([^"]*\)".*/\1/p' "$PKG_DIR/contents/ui/main.qml")
+if [ "$CODE_VERSION" != "$VERSION" ]; then
+    echo "Error: codeVersion in contents/ui/main.qml (\"$CODE_VERSION\") does not match metadata.json Version (\"$VERSION\")." >&2
+    echo "Bump both to the same value before building." >&2
+    exit 1
+fi
+
 OUT="$SCRIPT_DIR/whos-live-v$VERSION.plasmoid"
 rm -f "$OUT"
 

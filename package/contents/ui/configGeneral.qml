@@ -423,5 +423,19 @@ KCM.SimpleKCM {
                     : i18n("The Client Secret is stored locally on this computer. The widget reads only public live-stream status — it can't post or change anything on your account.")
             }
         }
+
+        // Which build is actually running: the widget's main.qml publishes its
+        // own codeVersion here at startup. Deliberately not metadata.json, which
+        // only says what is on disk. Empty = the loaded main.qml is older than
+        // this line, i.e. an update was installed but Plasma hasn't reloaded it.
+        QQC2.Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            opacity: 0.6
+            font: Kirigami.Theme.smallFont
+            text: Plasmoid.configuration.runningVersion.length > 0
+                ? i18n("Who's Live %1", Plasmoid.configuration.runningVersion)
+                : i18n("Who's Live — restart Plasma to finish updating")
+        }
     }
 }

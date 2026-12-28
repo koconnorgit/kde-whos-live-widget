@@ -29,6 +29,7 @@ jobs:
             echo "::error::metadata.json Version ($version) does not match tag ($tag). Bump package/metadata.json before tagging."
             exit 1
           fi
+          # (build.sh additionally checks that codeVersion in main.qml matches.)
 
       - name: Build .plasmoid
         run: ./build.sh

@@ -88,6 +88,14 @@
             <default>false</default>
         </entry>
 
+        <!-- Display-only: the version the RUNNING widget code reports about
+             itself (codeVersion in ui/main.qml), written at startup and shown
+             at the bottom of the settings page. Empty means the loaded code
+             predates this entry. Not a cfg_ property, so Apply never touches it. -->
+        <entry name="runningVersion" type="String">
+            <default></default>
+        </entry>
+
         <!-- Transient command flags: set by the settings Link/Unlink buttons,
              consumed (and reset) by the widget so the form never round-trips
              the live tokens. -->
